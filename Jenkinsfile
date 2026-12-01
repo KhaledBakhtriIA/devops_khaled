@@ -1,27 +1,28 @@
 pipeline {
     agent any
 
-    tools {
-        maven 'M2_HOME'
+    parameters {
+        booleanParam(name: 'PUSH_IMAGE', defaultValue: false,
+                     description: 'Push the Docker image to Docker Hub (needs the "dockerhub" credential)')
     }
 
     environment {
-        IMAGE_NAME = 'YOUR_DOCKERHUB_USER/devops-backend'
+        IMAGE_NAME = 'devops-backend'
     }
 
     stages {
         stage('Checkout') {
             steps {
                 git branch: 'main',
-                    url: 'https://github.com/KhaledBakhtriIA/devops_khaled.git',
-                    credentialsId: 'github-credentials'
+                    url: 'https://github.com/KhaledBakhtriIA/devops_khaled.git'
             }
         }
 
         stage('Build') {
             steps {
                 dir('backend') {
-                    sh 'mvn clean package -DskipTests'
+                    // The Maven wrapper is in the repo, so Jenkins does not need a Maven install.
+                    sh 'chmod +x mvnw && ./mvnw -B clean package -DskipTests'
                 }
             }
         }
@@ -35,14 +36,23 @@ pipeline {
         }
 
         stage('Docker Push') {
+            when { expression { params.PUSH_IMAGE } }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
-                    sh "docker push ${IMAGE_NAME}:${BUILD_NUMBER}"
-                    sh "docker push ${IMAGE_NAME}:latest"
+                    sh "docker tag ${IMAGE_NAME}:${BUILD_NUMBER} ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER}"
+                    sh "docker tag ${IMAGE_NAME}:latest ${DOCKER_USER}/${IMAGE_NAME}:latest"
+                    sh "docker push ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER}"
+                    sh "docker push ${DOCKER_USER}/${IMAGE_NAME}:latest"
                     sh 'docker logout'
                 }
             }
+        }
+    }
+
+    post {
+        success {
+            archiveArtifacts artifacts: 'backend/target/*.jar', fingerprint: true
         }
     }
 }
