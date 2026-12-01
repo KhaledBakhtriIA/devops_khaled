@@ -27,6 +27,26 @@ pipeline {
             }
         }
 
+        stage('Test') {
+            steps {
+                dir('backend') {
+                    // Unit tests with JaCoCo coverage (target/site/jacoco/jacoco.xml, read by SonarQube).
+                    sh './mvnw -B verify'
+                }
+            }
+        }
+
+        stage('SonarQube') {
+            steps {
+                dir('backend') {
+                    // The token is a Jenkins "Secret text" credential with the ID sonar-token.
+                    withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
+                        sh './mvnw -B sonar:sonar -Dsonar.host.url=http://localhost:9000 -Dsonar.token="$SONAR_TOKEN"'
+                    }
+                }
+            }
+        }
+
         stage('Docker Build') {
             steps {
                 dir('backend') {
